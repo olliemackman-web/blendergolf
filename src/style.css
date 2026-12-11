@@ -1,0 +1,129 @@
+:root {
+  --ink: #f6f3ea;
+  --glass: rgba(18, 28, 22, 0.55);
+  --line: rgba(255, 255, 255, 0.14);
+  --accent: #e7c35a;
+  font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #9fb6c8; color: var(--ink); }
+#app canvas { display: block; touch-action: none; }
+button { font: inherit; color: inherit; cursor: pointer; }
+
+#loading {
+  position: fixed; inset: 0; display: grid; place-items: center; z-index: 20;
+  background: radial-gradient(circle at 50% 40%, #2f5a35, #14271a 70%);
+  transition: opacity 0.6s;
+}
+#loading.hidden { opacity: 0; pointer-events: none; }
+.logo { font-family: Georgia, "Times New Roman", serif; font-size: 42px; letter-spacing: 0.04em; margin-bottom: 22px; }
+.load-track { width: 320px; height: 4px; background: rgba(255,255,255,0.15); border-radius: 2px; overflow: hidden; margin: 0 auto; }
+#load-bar { width: 0; height: 100%; background: var(--accent); transition: width 0.3s; }
+#load-text { margin-top: 14px; opacity: 0.7; font-size: 14px; text-align: center; }
+
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+.panel {
+  position: absolute; background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; pointer-events: auto;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.4);
+}
+#hole-card { top: 16px; left: 16px; min-width: 220px; }
+#hole-title { font-family: Georgia, serif; font-size: 20px; }
+#hole-sub { opacity: 0.8; font-size: 13px; margin-top: 2px; }
+#hole-card .row { display: flex; justify-content: space-between; margin-top: 8px; font-size: 15px; font-weight: 600; }
+#total { opacity: 0.75; font-weight: 400; }
+
+#wind { top: 16px; right: 16px; display: flex; align-items: center; gap: 10px; }
+#wind-arrow { font-size: 22px; transition: transform 0.3s; color: var(--accent); }
+.cap { font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; opacity: 0.7; }
+#wind-speed { font-weight: 600; }
+
+#info { top: 76px; right: 16px; text-align: right; font-size: 14px; }
+#to-pin { font-size: 18px; font-weight: 600; }
+#lie { opacity: 0.8; }
+
+#club { left: 16px; bottom: 16px; display: flex; align-items: center; gap: 10px; }
+#club button { background: rgba(255,255,255,0.1); border: 1px solid var(--line); border-radius: 8px; width: 34px; height: 34px; font-size: 20px; }
+#club-name { font-weight: 600; font-size: 16px; min-width: 130px; }
+#club-dist { font-size: 12px; opacity: 0.75; }
+
+#minimap {
+  position: absolute; right: 16px; bottom: 16px; border-radius: 12px; border: 1px solid var(--line);
+  background: rgba(10, 20, 12, 0.5); width: 170px; height: 260px;
+}
+
+#meter { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); width: min(520px, 60vw); transition: opacity 0.3s; }
+#meter.hidden { opacity: 0; }
+#meter-track {
+  position: relative; height: 22px; border-radius: 11px; background: rgba(10, 18, 12, 0.6);
+  border: 1px solid rgba(255,255,255,0.3); overflow: hidden;
+}
+#meter-acc { position: absolute; left: 0; width: 12%; top: 0; bottom: 0; background: linear-gradient(90deg, rgba(220,80,60,0.6), rgba(255,255,255,0.15)); }
+#meter-fill { position: absolute; left: 12%; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #6fb35a, #e7c35a 70%, #e0603f); }
+#meter-zero { position: absolute; left: 12%; top: -2px; bottom: -2px; width: 2px; background: #fff; }
+#meter-mark { position: absolute; left: 12%; top: -3px; bottom: -3px; width: 4px; margin-left: -2px; background: #fff; box-shadow: 0 0 6px #fff; border-radius: 2px; }
+#meter-power { text-align: center; margin-top: 6px; font-weight: 700; text-shadow: 0 1px 3px rgba(0,0,0,0.6); height: 18px; }
+
+#buttons { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); display: none; gap: 10px; pointer-events: auto; }
+#buttons button { background: var(--glass); border: 1px solid var(--line); border-radius: 30px; padding: 12px 26px; font-weight: 700; backdrop-filter: blur(8px); }
+@media (pointer: coarse) { #buttons { display: flex; } #help-hint { display: none; } }
+
+#reticle-label {
+  position: absolute; transform: translateX(-50%); font-weight: 700; font-size: 14px; display: none;
+  background: rgba(0,0,0,0.45); padding: 3px 8px; border-radius: 6px;
+}
+#toast {
+  position: absolute; top: 22%; left: 50%; transform: translate(-50%, -10px); opacity: 0; transition: all 0.35s;
+  background: var(--glass); border: 1px solid var(--line); padding: 8px 18px; border-radius: 20px; font-weight: 600;
+  backdrop-filter: blur(8px);
+}
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+#banner { position: absolute; top: 30%; left: 0; right: 0; text-align: center; opacity: 0; transition: opacity 0.6s; text-shadow: 0 2px 14px rgba(0,0,0,0.55); }
+#banner.show { opacity: 1; }
+#banner-title { font-family: Georgia, serif; font-size: 64px; }
+#banner-sub { font-size: 18px; letter-spacing: 0.08em; opacity: 0.9; }
+#fps { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); font-size: 11px; opacity: 0.45; }
+#help-hint { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); font-size: 11px; opacity: 0.6; }
+
+.modal {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -46%); opacity: 0; pointer-events: none;
+  transition: all 0.35s; z-index: 10; background: rgba(16, 26, 19, 0.88); backdrop-filter: blur(14px);
+  border: 1px solid var(--line); border-radius: 16px; padding: 24px 30px; max-width: min(560px, 92vw);
+}
+.modal.show { opacity: 1; transform: translate(-50%, -50%); pointer-events: auto; }
+.modal h2 { font-family: Georgia, serif; font-weight: 400; margin: 0 0 10px; font-size: 28px; }
+#help p { margin: 8px 0; line-height: 1.45; font-size: 14px; }
+#card-sub { opacity: 0.8; margin-bottom: 14px; }
+#card-table { border-collapse: collapse; width: 100%; margin-bottom: 18px; }
+#card-table th, #card-table td { padding: 7px 12px; text-align: center; border-bottom: 1px solid var(--line); }
+#card-table th { text-align: left; font-weight: 500; opacity: 0.75; }
+#card-table .tot { font-weight: 700; }
+.sc { display: inline-block; min-width: 26px; padding: 2px 4px; }
+.sc.under { border: 2px solid var(--accent); border-radius: 50%; }
+.sc.under.eagle { box-shadow: 0 0 0 3px rgba(0,0,0,0), 0 0 0 5px var(--accent); }
+.sc.over { border: 2px solid #c9c4b5; }
+.sc.over.double { box-shadow: 0 0 0 3px rgba(0,0,0,0), 0 0 0 5px #c9c4b5; }
+#card-next { width: 100%; padding: 12px; border-radius: 10px; border: none; background: var(--accent); color: #1a2a1c; font-weight: 700; font-size: 16px; }
+
+/* compact HUD for small windows and phones */
+@media (max-width: 900px), (max-height: 560px) {
+  .panel { padding: 6px 10px; border-radius: 9px; }
+  #hole-card { top: 8px; left: 8px; min-width: 0; }
+  #hole-title { font-size: 14px; }
+  #hole-sub { font-size: 11px; }
+  #hole-card .row { font-size: 12px; margin-top: 4px; gap: 10px; }
+  #wind { top: 8px; right: 8px; gap: 6px; }
+  #wind-arrow { font-size: 16px; }
+  #info { top: 52px; right: 8px; font-size: 11px; }
+  #to-pin { font-size: 13px; }
+  #club { left: 8px; bottom: 8px; gap: 6px; }
+  #club button { width: 26px; height: 26px; font-size: 15px; }
+  #club-name { font-size: 12px; min-width: 84px; }
+  #club-dist { font-size: 10px; }
+  #minimap { width: 86px; height: 132px; right: 8px; bottom: 8px; }
+  #meter { width: min(320px, 46vw); bottom: 14px; }
+  #meter-track { height: 14px; }
+  #meter-power { font-size: 12px; }
+  #banner-title { font-size: 40px; }
+  #banner-sub { font-size: 13px; }
+}

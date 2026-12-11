@@ -1,0 +1,44 @@
+{
+ "tree_oak_a": {
+  "texture": "assets/textures/impostor_tree_oak_a.png",
+  "width": 13.645186424255371,
+  "height": 13.645186424255371,
+  "frames": 8
+ },
+ "tree_oak_b": {
+  "texture": "assets/textures/impostor_tree_oak_b.png",
+  "width": 20.218400955200195,
+  "height": 20.218400955200195,
+  "frames": 8
+ },
+ "tree_birch_a": {
+  "texture": "assets/textures/impostor_tree_birch_a.png",
+  "width": 14.3807954788208,
+  "height": 14.3807954788208,
+  "frames": 8
+ },
+ "tree_pine_a": {
+  "texture": "assets/textures/impostor_tree_pine_a.png",
+  "width": 7.510259628295898,
+  "height": 15.020519256591797,
+  "frames": 8
+ },
+ "tree_pine_b": {
+  "texture": "assets/textures/impostor_tree_pine_b.png",
+  "width": 9.491812705993652,
+  "height": 14.237719058990479,
+  "frames": 8
+ },
+ "bush_a": {
+  "texture": "assets/textures/impostor_bush_a.png",
+  "width": 3.5901317596435547,
+  "height": 3.5901317596435547,
+  "frames": 8
+ },
+ "bush_b": {
+  "texture": "assets/textures/impostor_bush_b.png",
+  "width": 3.437650203704834,
+  "height": 3.437650203704834,
+  "frames": 8
+ }
+}

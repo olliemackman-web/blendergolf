@@ -1,0 +1,8 @@
+{
+ "name": "Blender Golf Club",
+ "holes": [
+  "assets/holes/hole1.json",
+  "assets/holes/hole2.json",
+  "assets/holes/hole3.json"
+ ]
+}

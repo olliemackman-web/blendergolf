@@ -1,0 +1,16 @@
+{
+ "source": "kloofendal_48d_partly_cloudy_puresky",
+ "u": 0.59506,
+ "v": 0.76574,
+ "elevation_deg": 47.83,
+ "horizon": [
+  0.4398,
+  0.4726,
+  0.5734
+ ],
+ "sun_rgb": [
+  59309.18,
+  61304.47,
+  56997.65
+ ]
+}
