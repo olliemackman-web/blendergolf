@@ -2,7 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Blender Golf">
+  <meta name="theme-color" content="#14271a">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/icons/icon-180.png">
+  <link rel="icon" href="assets/icons/icon-192.png">
   <title>Blender Golf</title>
   <link rel="stylesheet" href="src/style.css">
   <script type="importmap">
@@ -68,6 +76,27 @@
       <button id="swing-btn">Swing</button>
     </div>
 
+    <!-- swipe swing: pull down for power, push straight back up to strike -->
+    <div id="swingpad" class="hidden" aria-label="Swing pad">
+      <div id="pad-track">
+        <div id="pad-fill"></div>
+        <div id="pad-max"></div>
+        <canvas id="pad-path" width="80" height="400"></canvas>
+      </div>
+      <div id="pad-ball"></div>
+      <div id="pad-label">Pull down</div>
+    </div>
+
+    <button id="spin-btn" class="hidden" aria-label="Strike point and spin"><span id="spin-dot"></span></button>
+    <div id="spin-panel" class="modal">
+      <div class="cap">Strike point</div>
+      <div id="spin-ball"><span id="spin-mark"></span></div>
+      <div id="spin-text">Centre strike</div>
+      <button id="spin-reset">Reset</button>
+    </div>
+
+    <div id="rotate">Turn your phone sideways to play</div>
+
     <div id="reticle-label"></div>
     <div id="toast"></div>
     <div id="banner"><div id="banner-title"></div><div id="banner-sub"></div></div>
@@ -77,10 +106,12 @@
 
   <div id="help" class="modal">
     <h2>How to play</h2>
-    <p><b>Aim</b>: A / D or ← / → (hold Shift for fine aim), or drag the view.</p>
+    <p><b>Aim</b>: drag the view, or A / D or ← / → (hold Shift for fine aim).</p>
     <p><b>Club</b>: W / S or ↑ / ↓, or the ‹ › buttons.</p>
-    <p><b>Swing</b>: Space or the Swing button: once to start, again to set power, and a third time on the white line for a straight shot.
+    <p><b>Swing (touch)</b>: on the swing pad, pull down to set power, then push straight back up. Drifting left or right on the way up pulls or pushes the shot. Past the white line is an overswing: more power, less control.</p>
+    <p><b>Swing (keyboard)</b>: Space once to start, again to set power, and a third time on the white line for a straight shot.
       Early = slice, late = hook.</p>
+    <p><b>Spin</b>: tap the ball icon and choose where to strike it: low for backspin, high for topspin, left or right to draw or fade.</p>
     <p><b>Top view</b>: T. <b>Skip flyover</b>: Space.</p>
     <p>On the green the grid shows the slope: dots drift downhill and turn red where it's steep.</p>
   </div>
@@ -93,5 +124,8 @@
   </div>
 
   <script type="module" src="src/main.js"></script>
+  <script>
+    if ('serviceWorker' in navigator && location.hostname !== 'localhost') navigator.serviceWorker.register('sw.js');
+  </script>
 </body>
 </html>

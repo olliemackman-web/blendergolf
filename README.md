@@ -8,15 +8,40 @@ model, texture and course built procedurally in Blender by the Python scripts in
 
 ## Controls
 
+**iPhone / touch** (play in landscape; in Safari use Share → Add to Home Screen for a full-screen app with offline play)
+
+| | |
+|---|---|
+| Aim | Drag the view |
+| Swing | On the swing pad, pull down for power, then push straight back up. Sideways drift pushes/pulls the shot; past the white line is an overswing |
+| Spin | Tap the ball icon and pick the strike point: low = backspin, high = topspin, left/right = draw/fade |
+| Club | ‹ › buttons |
+| Top view | ⤢ button |
+| Skip flyover | Tap the screen |
+
+**Keyboard**
+
 | | |
 |---|---|
 | Aim | A / D or ← / → (Shift = fine), or drag |
 | Club | W / S or ↑ / ↓ |
-| Swing | Space ×3: start, set power, then hit the white line for accuracy (early = slice, late = hook) |
+| Swing | Space ×3: start, set power, then hit the white line for accuracy (early = slice, late = hook), or use the swing pad with the mouse |
 | Top view | T |
 | Help | H |
 
 On the green the grid shows the break: dots drift downhill and turn red on steep slopes.
+
+## Realism
+
+- **Ball flight**: drag and Magnus lift from spin, wind that is weaker near the ground and stronger at the apex,
+  spin that decays in flight. Rough and bunker lies cut spin (flyers).
+- **Landing**: steep, spinning irons and wedges check up (7-iron about 3 yds of roll on a green, wedges stop or
+  spin back); drivers release about 20 yds on the fairway. Greens run about stimp 10.
+- **Camera**: watches the ball leave from behind the golfer, then cuts to a telephoto camera beside the landing area.
+- **Look**: AgX filmic tone mapping, mowing stripes that change with the viewing direction like real turf,
+  large dry/lush turf patches, and aerial haze into the distance.
+- **Phones**: lower quality preset on touch devices plus dynamic resolution that drops render scale if the frame
+  rate sags. `?quality=high` forces the desktop preset.
 
 ## The course
 

@@ -6,7 +6,7 @@
   font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #9fb6c8; color: var(--ink); }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #9fb6c8; color: var(--ink); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
 #app canvas { display: block; touch-action: none; }
 button { font: inherit; color: inherit; cursor: pointer; }
 
@@ -126,4 +126,64 @@ button { font: inherit; color: inherit; cursor: pointer; }
   #meter-power { font-size: 12px; }
   #banner-title { font-size: 40px; }
   #banner-sub { font-size: 13px; }
+}
+
+
+/* ---------------------------------------------------------------- touch controls */
+:root { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); --st: env(safe-area-inset-top, 0px); }
+#swingpad {
+  position: absolute; right: calc(14px + var(--sr)); top: 50%; transform: translateY(-46%);
+  width: 78px; height: min(58vh, 420px); pointer-events: auto; touch-action: none; transition: opacity 0.25s;
+}
+#swingpad.hidden, #spin-btn.hidden { opacity: 0; pointer-events: none; }
+#pad-track {
+  position: absolute; left: 19px; right: 19px; top: 26px; bottom: 0; border-radius: 20px; overflow: hidden;
+  background: rgba(10, 18, 12, 0.5); border: 1px solid rgba(255,255,255,0.28); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
+#pad-fill { position: absolute; left: 0; right: 0; top: 0; height: 0; background: linear-gradient(180deg, #6fb35a, #e7c35a 75%, #e0603f); opacity: 0.85; }
+#pad-max { position: absolute; left: 0; right: 0; top: 84%; height: 2px; background: #fff; box-shadow: 0 0 6px #fff; }
+#pad-path { position: absolute; inset: 0; width: 100%; height: 100%; }
+#pad-ball {
+  position: absolute; left: 50%; top: 4px; width: 44px; height: 44px; margin-left: -22px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff, #e8e6df 55%, #b9b6ad); box-shadow: 0 3px 10px rgba(0,0,0,0.45);
+  transition: transform 0.08s;
+}
+#swingpad.active #pad-ball { transform: scale(0.9); }
+#pad-label { position: absolute; left: 50%; bottom: -22px; transform: translateX(-50%); white-space: nowrap; font-size: 12px; font-weight: 700; text-shadow: 0 1px 3px rgba(0,0,0,0.7); }
+
+#spin-btn {
+  position: absolute; right: calc(104px + var(--sr)); bottom: calc(14px + var(--sb)); width: 46px; height: 46px; border-radius: 50%;
+  border: 1px solid var(--line); background: radial-gradient(circle at 35% 30%, #fff, #e8e6df 55%, #b9b6ad); pointer-events: auto;
+  box-shadow: 0 3px 10px rgba(0,0,0,0.4); transition: opacity 0.25s;
+}
+#spin-dot, #spin-mark { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #d23b2a; left: 50%; top: 50%; box-shadow: 0 0 0 2px rgba(255,255,255,0.8); }
+#spin-panel { text-align: center; padding: 16px 22px; }
+#spin-ball {
+  position: relative; width: 170px; height: 170px; margin: 10px auto; border-radius: 50%; touch-action: none; cursor: crosshair;
+  background: radial-gradient(circle at 35% 30%, #fff, #e8e6df 55%, #aaa69c);
+  background-image: radial-gradient(circle at 35% 30%, #fff, #e8e6df 55%, #aaa69c), radial-gradient(circle, rgba(0,0,0,0.07) 1.5px, transparent 2px);
+  background-size: 100% 100%, 12px 12px;
+}
+#spin-mark { width: 16px; height: 16px; margin: -8px 0 0 -8px; }
+#spin-text { font-weight: 600; margin-bottom: 10px; }
+#spin-reset { background: rgba(255,255,255,0.12); border: 1px solid var(--line); border-radius: 8px; padding: 6px 18px; }
+
+#rotate { display: none; position: fixed; inset: 0; z-index: 30; place-items: center; text-align: center; padding: 30px;
+  background: #14271a; font-family: Georgia, serif; font-size: 24px; }
+@media (orientation: portrait) and (pointer: coarse) { #rotate { display: grid; } }
+
+/* phones: the pad replaces the keyboard meter; minimap moves left, panels respect the notch */
+@media (pointer: coarse) {
+  #meter, #swing-btn { display: none !important; }
+}
+@media all {
+  #buttons { left: auto; right: calc(158px + var(--sr)); bottom: calc(14px + var(--sb)); transform: none; }
+  #buttons button { width: 46px; height: 46px; padding: 0; font-size: 20px; }
+  #hole-card { left: calc(8px + var(--sl)); top: calc(8px + var(--st)); }
+  #club { left: calc(8px + var(--sl)); bottom: calc(8px + var(--sb)); }
+  #minimap { right: auto; left: calc(8px + var(--sl)); bottom: calc(58px + var(--sb)); width: 76px; height: 116px; }
+  #wind { right: calc(108px + var(--sr)); }
+  #info { right: calc(108px + var(--sr)); top: 8px; }
+  #wind { top: 52px; }
+  #club button { width: 38px; height: 38px; font-size: 20px; }
 }

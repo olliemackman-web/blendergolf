@@ -136,13 +136,29 @@ function terrainMaterial(hole, splat) {
         // macro colour variation: patchy, slightly drier rough
         cR = mix(cR, vec3(dot(cR, vec3(0.333))), 0.3) * mix(vec3(0.36, 0.52, 0.2), vec3(0.46, 0.6, 0.24), mac);
         cF *= mix(0.93, 1.05, mac);
+        // large, soft patches of drier/lusher turf like a real course (irrigation, wear, soil)
+        float big = vnoise(wp / 55.0 + 11.0) * 0.6 + vnoise(wp / 19.0 - 4.0) * 0.4;
+        vec3 dry = vec3(1.1, 1.04, 0.82), lush = vec3(0.9, 1.0, 0.95);
+        vec3 patchTint = mix(lush, dry, smoothstep(0.3, 0.75, big));
+        cF *= patchTint;
+        cR *= mix(vec3(0.92, 1.0, 0.98), vec3(1.12, 1.05, 0.8), smoothstep(0.35, 0.8, big));
         // mowing stripes
         float ca = cos(uStripe), sa = sin(uStripe);
         vec2 rw = vec2(ca * wp.x - sa * wp.y, sa * wp.x + ca * wp.y);
-        float fs = smoothstep(0.42, 0.58, abs(fract(rw.x / 12.0) - 0.5) * 2.0);
-        cF *= mix(0.88, 1.1, fs);
-        float g1 = smoothstep(0.45, 0.55, abs(fract(rw.x / 7.0) - 0.5) * 2.0);
-        cG *= mix(0.95, 1.05, g1);
+        // mown stripes are blades leaning opposite ways: light when they lean away from you, dark when
+        // they lean toward you, so the pattern depends on the viewing direction (and fades side-on)
+        vec2 mowDir = vec2(sa, ca);
+        vec2 toCam = cameraPosition.xz - vWPos.xz; toCam = normalize(vec2(toCam.x, -toCam.y) + 1e-5);
+        float vd = dot(toCam, mowDir);
+        float camDist = length(cameraPosition - vWPos);
+        float far = 0.55 + 0.45 * smoothstep(8.0, 60.0, camDist);
+        float fs = smoothstep(0.44, 0.56, abs(fract(rw.x / 12.0) - 0.5) * 2.0) * 2.0 - 1.0;
+        cF *= 1.0 + fs * (0.035 + 0.13 * vd * far);
+        float g1 = smoothstep(0.46, 0.54, abs(fract(rw.x / 7.0) - 0.5) * 2.0) * 2.0 - 1.0;
+        cG *= 1.0 + g1 * (0.015 + 0.07 * vd * far);
+        // cross-cut on the tee and green surrounds (second direction, weaker)
+        float fs2 = smoothstep(0.44, 0.56, abs(fract(rw.y / 12.0) - 0.5) * 2.0) * 2.0 - 1.0;
+        cF *= 1.0 + fs2 * 0.035 * dot(toCam, vec2(ca, -sa)) * far;
         // fringe/collar is slightly darker than fairway where the green mask fades
         cR = mix(cR, cL * vec3(0.45, 0.6, 0.3), pl);
         cR = mix(cR, cFo, pf * 0.6);

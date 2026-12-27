@@ -31,6 +31,7 @@ export class Game {
     this.stateT = 0;
     this.trail = [];
     this.swing = null;
+    this.spinCtl = { back: 0, side: 0 };
     this.calibrateClubs();
     this.bindInput();
   }
@@ -99,7 +100,7 @@ export class Game {
       this.clubModels[n] = pivot;
     });
     await this.initGolfer();
-    this.grass = new Grass(this.scene);
+    this.grass = new Grass(this.scene, this.quality === 'high' ? 160000 : 90000);
     // flight trail
     this.trailGeo = new THREE.BufferGeometry();
     this.trailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 2000), 3));
@@ -169,6 +170,8 @@ export class Game {
   startAddress() {
     this.state = 'address';
     this.stateT = 0;
+    this.snapCam = this.strokes > 0; // cut straight to the next shot instead of sweeping across the hole
+    this.shotCam = null;
     this.ball.visible = true;
     this.lie = this.terrain.surface(this.ballPos.x, this.ballPos.z);
     if (this.strokes === 0) this.lie = SURF.TEE;
@@ -179,6 +182,8 @@ export class Game {
     this.hole.terrainMat.userData.uniforms.uGrid.value = onGreen || this.club.putter ? 1 : 0;
     this.meter = { phase: 0, x: 0, power: 0, acc: 0 };
     this.drawMeter();
+    this.setSpin(0, 0);
+    this.showPad(true);
     this.placeClub(0);
     this.updateAim();
     this.updateHud();
@@ -233,6 +238,8 @@ export class Game {
       this.placeBall();
       this.placeClub(0);
       this.hole.terrainMat.userData.uniforms.uGrid.value = this.club.putter || this.lie === SURF.GREEN ? 1 : 0;
+      if (this.club.putter) this.setSpin(0, 0);
+      this.showPad(true);
       this.updateAim();
     }
     this.updateHud();
@@ -374,7 +381,7 @@ export class Game {
       return;
     }
     this.aimLine.visible = false;
-    const b = launch(pos, this.club, this.aim, 1, 0, lf);
+    const b = launch(pos, this.club, this.aim, 1, 0, lf, this.spinCtl);
     let n = 0;
     while (b.state === 'flight' && b.carry === null && n++ < 6000) step(b, b.t < 0.4 ? 1 / 240 : 1 / 90, env);
     this.reticle.visible = true;
@@ -399,6 +406,7 @@ export class Game {
     this.state = 'swing';
     this.reticle.visible = false;
     this.aimLine.visible = false;
+    this.showPad(false);
   }
 
   fire() {
@@ -407,15 +415,45 @@ export class Game {
     this.shotStart = this.ballPos.clone();
     const lp = this.ballPos.clone();
     lp.y += this.teeHeight();
-    this.ballState = launch(lp.toArray(), this.club, this.aim, power, accuracy, this.lieFactor());
+    this.ballState = launch(lp.toArray(), this.club, this.aim, power, accuracy, this.lieFactor(), this.spinCtl);
     if (this.club.putter && this.lie !== SURF.GREEN && this.lie !== SURF.FRINGE) this.ballState.state = 'roll';
     this.sound.hit(this.club.putter ? 'putt' : this.club.id === 'driver' || this.club.id === '3w' ? 'wood' : 'iron', power);
     this.trail = [];
     this.state = 'flight';
     this.stateT = 0;
     this.camVel = new THREE.Vector3();
+    this.planShotCam();
     $('meter').classList.add('hidden');
     this.updateHud();
+  }
+
+  // TV-style coverage: watch the ball leave from behind the golfer, then cut to a telephoto camera
+  // set up beside the landing area before the ball comes down.
+  planShotCam() {
+    this.shotT = 0;
+    this.shotCam = null;
+    if (this.club.putter) return;
+    const env = { terrain: this.terrain, wind: [this.wind.x, 0, this.wind.z], pin: this.pin.toArray(), trees: this.hole.trees };
+    const b = structuredClone(this.ballState);
+    let n = 0;
+    while (b.state === 'flight' && b.carry === null && n++ < 20000) step(b, 1 / 120, env);
+    const land = new THREE.Vector3(...b.p);
+    const tLand = b.t;
+    const carry = land.distanceTo(this.shotStart);
+    if (carry < 55 || tLand < 2.5) return; // short shots: just follow
+    const d = land.clone().sub(this.shotStart).setY(0).normalize();
+    const right = new THREE.Vector3(-d.z, 0, d.x);
+    // stand on the side the ball is curving away from, past the landing spot, looking back up the line
+    const side = (land.clone().sub(this.shotStart).dot(right) > 0 ? -1 : 1) * (Math.random() < 0.25 ? -1 : 1);
+    const cam = land.clone().addScaledVector(d, 18 + carry * 0.06).addScaledVector(right, side * (13 + carry * 0.04));
+    cam.y = Math.max(this.terrain.height(cam.x, cam.z) + 2.2, land.y + 3.2);
+    this.shotCam = { land, cam, cutAt: Math.max(1.3, tLand - 2.6), fovFar: 24 };
+  }
+
+  setFov(f, dt = 1) {
+    const c = this.camera;
+    const nf = THREE.MathUtils.lerp(c.fov, f, Math.min(1, dt));
+    if (Math.abs(nf - c.fov) > 0.01) { c.fov = nf; c.updateProjectionMatrix(); }
   }
 
   ballStopped() {
@@ -472,6 +510,7 @@ export class Game {
 
   update(dt) {
     this.stateT += dt;
+    if (this.shotT !== undefined) this.shotT += dt;
     shared.time.value += dt;
     const m = this.meter;
     if (this.state === 'address' && (m.phase === 1 || m.phase === 2)) {
@@ -637,6 +676,7 @@ export class Game {
         look.y = this.ballPos.y + (putt ? -0.2 : 0.75);
       }
       k = 5;
+      this.setFov(42, dt * 4);
     } else if (this.state === 'flight' || this.state === 'holed' || this.state === 'settle') {
       const b = this.ball.position;
       const v = this.ballState ? new THREE.Vector3(...this.ballState.v) : new THREE.Vector3();
@@ -648,7 +688,28 @@ export class Game {
         pos.lerp(b.clone().add(new THREE.Vector3(0, 1.4, 0)).addScaledVector(d, -2.6), 0.6);
         look = b.clone();
         k = 2.5;
+      } else if (this.shotCam) {
+        const sc = this.shotCam;
+        if (this.shotT < sc.cutAt) {
+          // launch view: stay behind the golfer and tilt up after the ball
+          const d = dirOf(this.aim);
+          const right = new THREE.Vector3(-d.z, 0, d.x);
+          pos = this.shotStart.clone().addScaledVector(d, -4.6).addScaledVector(right, -0.85).add(new THREE.Vector3(0, 1.85, 0));
+          look = b.clone();
+          k = 4;
+          this.setFov(42, dt * 2);
+        } else {
+          if (!sc.cut) { sc.cut = true; this.camPos.copy(sc.cam); this.camLook.copy(b); }
+          pos = sc.cam;
+          look = b.clone();
+          k = 8;
+          // long lens while the ball is far away, widening as it arrives
+          const dist = b.distanceTo(sc.cam);
+          this.setFov(THREE.MathUtils.clamp(dist * 0.45, 16, 40), dt * 3);
+          if (this.state === 'settle' && dist > 60) { this.shotCam = null; }
+        }
       } else {
+        this.setFov(42, dt * 2);
         const dir = hv.lengthSq() > 1 ? hv.normalize() : dirOf(this.aim);
         const lag = this.ballState?.state === 'flight' ? 11 : 7;
         pos = b.clone().addScaledVector(dir, -lag).add(new THREE.Vector3(0, 3.5, 0));
@@ -660,6 +721,7 @@ export class Game {
     } else {
       return;
     }
+    if (this.snapCam) { this.snapCam = false; this.camPos.copy(pos); this.camLook.copy(look); }
     const f = 1 - Math.exp(-k * dt);
     this.camPos.lerp(pos, f);
     this.camLook.lerp(look, Math.min(1, f * 1.6));
@@ -895,6 +957,134 @@ export class Game {
     $('club-next').addEventListener('click', () => this.state === 'address' && this.meter.phase === 0 && this.setClub(this.clubIdx + 1));
     $('view-btn').addEventListener('click', () => { this.topView = !this.topView; });
     $('card-next').addEventListener('click', () => this.nextHole());
+    // tap anywhere to skip the flyover
+    canvas.addEventListener('pointerup', () => { if (this.state === 'flyover' && this.stateT > 0.6) this.primary(); });
+    this.bindSwingPad();
+    this.bindSpin();
+  }
+
+  // ------------------------------------------------------------------ touch swing pad
+  // Pull down from the ball to set power (past the white line = overswing), then push straight back up.
+  // Sideways drift on the way up pushes or pulls the shot; a slow or snatched transition costs a little.
+  showPad(on) {
+    $('swingpad').classList.toggle('hidden', !on);
+    $('spin-btn').classList.toggle('hidden', !on || !!this.club?.putter);
+    if (!on) $('spin-panel').classList.remove('show');
+  }
+
+  bindSwingPad() {
+    const pad = $('swingpad'), track = $('pad-track'), fill = $('pad-fill'), label = $('pad-label');
+    const cv = $('pad-path'), g = cv.getContext('2d');
+    const FULL = 0.84; // fraction of the track that is 100 % power
+    let s = null;
+    const geom = () => track.getBoundingClientRect();
+    const draw = () => {
+      g.clearRect(0, 0, cv.width, cv.height);
+      if (!s) return;
+      const r = geom();
+      const sx = cv.width / r.width, sy = cv.height / r.height;
+      // ideal straight line
+      g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 2; g.setLineDash([5, 5]);
+      g.beginPath(); g.moveTo(cv.width / 2, 0); g.lineTo(cv.width / 2, cv.height); g.stroke();
+      g.setLineDash([]);
+      g.lineWidth = 5; g.lineCap = 'round'; g.lineJoin = 'round';
+      g.strokeStyle = s.phase === 'down' ? '#fff' : 'rgba(255,255,255,0.75)';
+      g.beginPath();
+      s.path.forEach(([x, y], i) => {
+        const px = cv.width / 2 + (x - s.x0) * sx, py = (y - r.top) * sy;
+        i ? g.lineTo(px, py) : g.moveTo(px, py);
+      });
+      g.stroke();
+    };
+    const setPower = (p) => {
+      fill.style.height = `${Math.min(1, p / 1.1 * (1.1 * FULL)) * 100}%`;
+      label.textContent = s?.phase === 'down' ? `${Math.round(s.power * 100)}%` : p > 0.01 ? `${Math.round(p * 100)}%` : this.club?.putter ? 'Pull down' : 'Pull down';
+    };
+    const reset = () => {
+      s = null; pad.classList.remove('active'); fill.style.height = '0'; draw();
+      label.textContent = 'Pull down';
+      this.meter.phase = 0; this.meter.x = 0; this.drawMeter();
+    };
+    this.resetPad = reset;
+    pad.addEventListener('pointerdown', (e) => {
+      if (this.state !== 'address' || $('spin-panel').classList.contains('show')) return;
+      e.preventDefault();
+      this.sound.unlock();
+      pad.setPointerCapture(e.pointerId);
+      const r = geom();
+      s = { id: e.pointerId, phase: 'back', x0: e.clientX, y0: Math.max(e.clientY, r.top), maxY: e.clientY, power: 0,
+        path: [[e.clientX, Math.max(e.clientY, r.top)]], t0: performance.now(), tTop: 0 };
+      pad.classList.add('active');
+    });
+    pad.addEventListener('pointermove', (e) => {
+      if (!s || e.pointerId !== s.id) return;
+      const r = geom();
+      const L = r.height * FULL;
+      const y = Math.min(e.clientY, r.bottom);
+      s.path.push([e.clientX, y]);
+      if (s.phase === 'back') {
+        if (y > s.maxY) s.maxY = y;
+        s.power = Math.min(1.1, Math.max(0, (s.maxY - s.y0) / L));
+        this.meter.phase = 1; this.meter.x = Math.min(1, s.power); this.drawMeter();
+        // reversing direction starts the downswing (ignore small jitters and tiny pulls)
+        if (s.maxY - y > 10 && s.power > 0.04) { s.phase = 'down'; s.tTop = performance.now(); s.xTop = e.clientX; s.path = [[e.clientX, s.maxY], [e.clientX, y]]; }
+        setPower(s.power);
+      } else if (y <= s.y0 + 4) {
+        strike(e.clientX, r);
+      }
+      draw();
+    });
+    const strike = (x, r) => {
+      if (!s || s.phase !== 'down') return;
+      const L = r.height * FULL;
+      // drift relative to where the downswing started: right = push/slice, left = pull/hook
+      let acc = (x - s.xTop) / 80;                               // ~80 px of drift = full hook/slice
+      const tempo = (performance.now() - s.tTop) / 1000;       // seconds from top to impact
+      if (tempo > 0.9) acc += (Math.random() - 0.5) * 0.3;      // decelerating
+      let power = s.power;
+      if (power > 1) acc += (Math.random() - 0.5) * (power - 1) * 8; // overswing: more power, less control
+      if (this.club.putter) power = Math.min(power, 1);
+      this.meter.power = Math.max(0.02, power);
+      this.meter.acc = THREE.MathUtils.clamp(acc, -1, 1);
+      reset();
+      this.hit();
+    };
+    const end = (e) => {
+      if (!s || e.pointerId !== s.id) return;
+      if (s.phase === 'down') strike(e.clientX, geom()); else reset();
+    };
+    pad.addEventListener('pointerup', end);
+    pad.addEventListener('pointercancel', () => reset());
+  }
+
+  // ------------------------------------------------------------------ strike point / spin
+  setSpin(side, back) {
+    this.spinCtl.side = side; this.spinCtl.back = back;
+    const pos = (el) => { el.style.left = `${50 + side * 40}%`; el.style.top = `${50 + back * 40}%`; };
+    pos($('spin-dot')); pos($('spin-mark'));
+    const parts = [];
+    if (back > 0.15) parts.push('Backspin'); else if (back < -0.15) parts.push('Topspin');
+    if (side > 0.15) parts.push('Fade'); else if (side < -0.15) parts.push('Draw');
+    $('spin-text').textContent = parts.length ? parts.join(' · ') : 'Centre strike';
+    if (this.state === 'address') this.updateAim();
+  }
+
+  bindSpin() {
+    const panel = $('spin-panel'), ball = $('spin-ball');
+    $('spin-btn').addEventListener('click', () => panel.classList.toggle('show'));
+    let down = false;
+    const set = (e) => {
+      const r = ball.getBoundingClientRect();
+      let x = ((e.clientX - r.left) / r.width - 0.5) / 0.4, y = -((e.clientY - r.top) / r.height - 0.5) / 0.4;
+      const l = Math.hypot(x, y);
+      if (l > 1) { x /= l; y /= l; }
+      // strike low on the ball (y < 0) gives backspin: back = -y
+      this.setSpin(x, -y);
+    };
+    ball.addEventListener('pointerdown', (e) => { down = true; ball.setPointerCapture(e.pointerId); set(e); });
+    ball.addEventListener('pointermove', (e) => down && set(e));
+    ball.addEventListener('pointerup', () => { down = false; setTimeout(() => panel.classList.remove('show'), 250); });
+    $('spin-reset').addEventListener('click', () => { this.setSpin(0, 0); panel.classList.remove('show'); });
   }
 
   primary() {

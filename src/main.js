@@ -13,10 +13,10 @@ const quality = params.get('quality') || (matchMedia('(pointer: coarse)').matche
 const high = quality === 'high';
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false });
-renderer.setPixelRatio(Math.min(devicePixelRatio, high ? 1.5 : 1));
+renderer.setPixelRatio(Math.min(devicePixelRatio, high ? 1.5 : 1.25));
 renderer.setSize(innerWidth, innerHeight);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.9;
+renderer.toneMapping = THREE.AgXToneMapping;   // filmic curve that keeps greens natural instead of neon
+renderer.toneMappingExposure = 1.05;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -32,7 +32,7 @@ const phi = (skyMeta.u - 0.5) * Math.PI * 2;
 const el = THREE.MathUtils.degToRad(skyMeta.elevation_deg);
 const sunDir = new THREE.Vector3(Math.cos(el) * Math.cos(phi), Math.sin(el), Math.cos(el) * Math.sin(phi)).normalize();
 
-const sun = new THREE.DirectionalLight(0xfff3e2, 3.6);
+const sun = new THREE.DirectionalLight(0xfff1dc, 4.2);
 sun.castShadow = true;
 const sm = high ? 4096 : 2048;
 sun.shadow.mapSize.set(sm, sm);
@@ -45,8 +45,9 @@ scene.add(sun, sun.target);
 
 const hz = skyMeta.horizon;
 // fog = the sky's own horizon colour (same intensity as the background) so distant ground melts into it
-const fogColor = new THREE.Color(hz[0], hz[1], hz[2]).multiplyScalar(0.85);
-scene.fog = new THREE.FogExp2(fogColor, 0.00085);
+// aerial perspective: distance fades toward a slightly cooler, lighter horizon colour
+const fogColor = new THREE.Color(hz[0], hz[1], hz[2]).multiplyScalar(0.9).lerp(new THREE.Color(0.62, 0.72, 0.85), 0.25);
+scene.fog = new THREE.FogExp2(fogColor, 0.0016);
 
 // post: AO -> bloom -> tonemap -> grade (MSAA on the composer target)
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: high ? 4 : 0 }));
@@ -90,7 +91,7 @@ skyTex.mapping = THREE.EquirectangularReflectionMapping;
 scene.background = skyTex;
 scene.backgroundIntensity = 0.85;
 scene.environment = pmrem.fromEquirectangular(skyTex).texture;
-scene.environmentIntensity = 0.75;
+scene.environmentIntensity = 0.6;
 game.skyTex = skyTex;
 
 let loaded = 0;
@@ -104,6 +105,24 @@ addEventListener('resize', () => {
   composer.setSize(innerWidth, innerHeight);
 });
 
+// dynamic resolution: phones drop render scale when the frame rate sags (heat, older chips), and
+// recover it when there is headroom. Never above the starting ratio.
+const maxRatio = renderer.getPixelRatio();
+let slow = 0, fast = 0;
+function adaptResolution(fps) {
+  if (game.state === 'loading') return;
+  slow = fps < 38 ? slow + 1 : 0;
+  fast = fps > 56 ? fast + 1 : 0;
+  let r = renderer.getPixelRatio();
+  if (slow >= 2 && r > 0.6) { r = Math.max(0.6, r - 0.1); slow = 0; }
+  else if (fast >= 4 && r < maxRatio) { r = Math.min(maxRatio, r + 0.1); fast = 0; }
+  else return;
+  renderer.setPixelRatio(r);
+  composer.setPixelRatio(r);
+  renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
+}
+
 const clock = new THREE.Clock();
 let fpsT = 0, frames = 0;
 renderer.setAnimationLoop(() => {
@@ -111,7 +130,11 @@ renderer.setAnimationLoop(() => {
   if (game.state !== 'loading') game.update(dt);
   composer.render(dt);
   frames++; fpsT += dt;
-  if (fpsT > 1) { document.getElementById('fps').textContent = `${frames} fps`; frames = 0; fpsT = 0; }
+  if (fpsT > 1) {
+    document.getElementById('fps').textContent = `${frames} fps`;
+    adaptResolution(frames / fpsT);
+    frames = 0; fpsT = 0;
+  }
 });
 
 game.init(onProgress).catch((e) => {

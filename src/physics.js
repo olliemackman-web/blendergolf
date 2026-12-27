@@ -17,7 +17,7 @@ export const SURF_NAME = ['Rough', 'Fairway', 'Green', 'Bunker', 'Water', 'Tee',
 export const SURF_PROPS = [
   { e: 0.22, f: 0.45, roll: 0.42, grip: 0.4, lie: 0.85 },  // rough
   { e: 0.34, f: 0.3, roll: 0.16, grip: 0.8, lie: 1.0 },    // fairway
-  { e: 0.26, f: 0.28, roll: 0.075, grip: 1.0, lie: 1.0 },  // green
+  { e: 0.26, f: 0.28, roll: 0.062, grip: 1.0, lie: 1.0 },  // green (about stimp 10)
   { e: 0.04, f: 0.85, roll: 1.2, grip: 0.3, lie: 0.7 },    // sand
   { e: 0.0, f: 1.0, roll: 9, grip: 0, lie: 0 },            // water
   { e: 0.34, f: 0.3, roll: 0.16, grip: 0.8, lie: 1.0 },    // tee
@@ -100,13 +100,17 @@ const v3 = {
 };
 
 // Launch a ball. aim = heading (radians, 0 = -z), power 0..1, accuracy -1..1 (hook/slice).
-export function launch(pos, club, aim, power, accuracy = 0, lieFactor = 1) {
-  const p = Math.max(0.02, power);
+// spinCtl: { back: -1..1 (top/back spin), side: -1..1 (draw/fade) } from the ball-strike widget.
+export function launch(pos, club, aim, power, accuracy = 0, lieFactor = 1, spinCtl = null) {
+  const p = Math.max(0.02, Math.min(power, 1.1));
+  const back = spinCtl?.back ?? 0, side = spinCtl?.side ?? 0;
   // putter: power maps linearly to roll-out distance on a flat green (max PUTT_MAX metres)
   const speed = club.putter
     ? Math.sqrt(2 * SURF_PROPS[SURF.GREEN].roll * G * p * PUTT_MAX) * Math.sqrt(lieFactor)
     : club.speed * (0.35 + 0.65 * p) * lieFactor;
-  const launchDeg = club.launch * (club.putter ? 1 : (0.9 + 0.1 * p)) + (lieFactor < 0.8 ? 4 : 0);
+  // striking low on the ball (backspin) launches a touch higher, topspin lower
+  const launchDeg = club.launch * (club.putter ? 1 : (0.9 + 0.1 * Math.min(p, 1)) * (1 + 0.08 * back))
+    + (lieFactor < 0.8 ? 4 : 0);
   const la = (launchDeg * Math.PI) / 180;
   const heading = aim + accuracy * 0.05; // start line pushed/pulled
   const dir = [-Math.sin(heading) * Math.cos(la), Math.sin(la), -Math.cos(heading) * Math.cos(la)];
@@ -114,10 +118,12 @@ export function launch(pos, club, aim, power, accuracy = 0, lieFactor = 1) {
   const flat = [-Math.sin(heading), 0, -Math.cos(heading)];
   let axis = v3.cross(flat, [0, 1, 0]); // backspin axis
   // tilt the spin axis for curve: positive accuracy = slice (curves right)
-  const tilt = -accuracy * 0.22;
+  const tilt = -accuracy * 0.22 - side * 0.12;
   const c = Math.cos(tilt), s = Math.sin(tilt);
   axis = [axis[0] * c, s, axis[2] * c];
-  const spin = (club.spin * (0.6 + 0.4 * p) * 2 * Math.PI) / 60 * (lieFactor < 0.8 ? 0.5 : 1);
+  // grass between club and ball kills spin from the rough (flyers); bunkers too
+  const lieSpin = lieFactor < 0.8 ? 0.5 : lieFactor < 0.95 ? 0.7 : 1;
+  const spin = (club.spin * (0.6 + 0.4 * Math.min(p, 1)) * 2 * Math.PI) / 60 * lieSpin * (1 + 0.45 * back);
   return {
     p: [pos[0], pos[1] + BALL_R, pos[2]], v, axis, spin,
     state: club.putter ? 'roll' : 'flight', t: 0, hitTrees: new Set(), apex: pos[1], carry: null,
@@ -132,7 +138,9 @@ export function step(b, dt, env) {
   b.t += dt;
   const p = b.p, v = b.v;
   if (b.state === 'flight') {
-    const rel = [v[0] - env.wind[0], v[1] - env.wind[1], v[2] - env.wind[2]];
+    const hAbove = Math.max(0.1, p[1] - b.start[1]);
+    const wf = Math.min(1.35, Math.max(0.25, Math.log(hAbove / 0.05) / Math.log(10 / 0.05)));
+    const rel = [v[0] - env.wind[0] * wf, v[1], v[2] - env.wind[2] * wf];
     const sp = v3.len(rel) || 1e-6;
     const S = (BALL_R * b.spin) / sp;
     const Cd = 0.21 + 0.25 * Math.min(S, 0.3);
@@ -159,7 +167,15 @@ export function step(b, dt, env) {
     // proper tangential gravity: g - (g.n)n with g = (0,-G,0)
     const gdn = -G * n[1];
     gt[0] = -gdn * n[0]; gt[1] = -G - gdn * n[1]; gt[2] = -gdn * n[2];
-    const speed = v3.len(v);
+    let speed = v3.len(v);
+    // skid: leftover backspin after landing fights the roll until it wears off (checks up on greens)
+    if (b.spin > 1 && speed > 0.05) {
+      const mu = 0.4 * sp0.grip;
+      const dv = Math.min(speed, mu * G * dt);
+      for (let i = 0; i < 3; i++) v[i] -= (v[i] / speed) * dv;
+      b.spin = Math.max(0, b.spin - (5 * mu * G) / (2 * BALL_R) * dt);
+      speed = v3.len(v);
+    }
     const rr = sp0.roll * G * n[1];
     if (speed > 1e-4) {
       for (let i = 0; i < 3; i++) v[i] += (gt[i] * (5 / 7) - (rr * v[i]) / speed) * dt;
@@ -214,13 +230,16 @@ export function step(b, dt, env) {
         const vt = [v[0] - vn * n[0], v[1] - vn * n[1], v[2] - vn * n[2]];
         const vtl = v3.len(vt) || 1e-6;
         // impact friction, plus backspin biting into the turf (can check or spin back on greens)
-        const bite = (b.spin * BALL_R * props.grip * 0.55) * Math.min(1, -vn / 10);
-        let nt = vtl * (1 - props.f) - bite;
+        const steep = -vn / Math.hypot(vtl, vn);            // sin(landing angle)
+        if (b.landAngle === undefined) b.landAngle = Math.asin(steep) * 180 / Math.PI;
+        const f = props.f + (1 - props.f) * 0.55 * steep * steep;
+        const bite = (b.spin * BALL_R * props.grip * 0.75) * steep * Math.min(1, -vn / 8);
+        let nt = vtl * (1 - f) - bite;
         nt = Math.max(nt, -0.12 * vtl);
         const scale = nt / vtl;
         const ne = -vn * props.e * (1 - Math.min(0.5, -vn / 60));
         for (let i = 0; i < 3; i++) v[i] = vt[i] * scale + n[i] * ne;
-        b.spin *= 0.45;
+        b.spin *= 0.7;
         b.bounces++;
         if (ne < 0.9 || surf === SURF.SAND) {
           b.state = 'roll';

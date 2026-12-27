@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { shared } from './world.js';
 
 const SIZE = 56;           // metres covered around the focus point
-const COUNT = 160000;      // blades
+let COUNT = 160000;        // blades (fewer on phones)
 
 function bladeGeometry() {
   // 4 segments, tapered; x in [-0.5, 0.5], y in [0, 1]
@@ -45,7 +45,8 @@ function bladeGeometry() {
 }
 
 export class Grass {
-  constructor(scene) {
+  constructor(scene, count = COUNT) {
+    COUNT = count;
     this.scene = scene;
     this.focus = { value: new THREE.Vector2() };
     this.uniforms = {
@@ -97,15 +98,17 @@ export class Grass {
           float h = mix(mix(0.06 + 0.06 * rnd, 0.018 + 0.01 * rnd, sw.r), 0.0, max(sw.g, sw.b));
           h *= step(uWater + 0.05, ground);
           h *= 1.0 - smoothstep(uSize * 0.32, uSize * 0.48, dist); // fade out at the edge
-          float wid = mix(0.0075, 0.005, sw.r) * (0.7 + 0.6 * rnd) * smoothstep(0.0, 0.01, h);
+          float wid = mix(0.011, 0.006, sw.r) * (0.7 + 0.6 * rnd) * smoothstep(0.0, 0.01, h);
           float ang = aOffset.w;
           vec3 objectNormal = normalize(vec3(sin(ang) * 0.3, 1.0, cos(ang) * 0.3));
           vTip = position.y;
           vec3 fc = texture2D(tFair, bxy / 1.25).rgb;
-          // lush rough: a few greens, slightly drier tips on some blades
-          vec3 base = mix(vec3(0.045, 0.085, 0.02), vec3(0.085, 0.14, 0.035), rnd);
-          vec3 tip = mix(vec3(0.16, 0.26, 0.07), vec3(0.26, 0.3, 0.1), rnd * rnd);
-          vec3 rc = mix(base, tip, position.y);
+          // rough blades take the colour of the turf they grow from (same tint as the terrain shader), darker
+          // at the root where they meet the ground and lit at the tip, so they read as grass, not specks
+          vec3 tr = texture2D(tRough, bxy / 1.7).rgb;
+          tr = mix(tr, vec3(dot(tr, vec3(0.333))), 0.3) * vec3(0.41, 0.56, 0.22);
+          vec3 rc = tr * mix(0.78, 1.25 + 0.25 * rnd, position.y);
+          rc = mix(rc, rc * vec3(1.12, 1.05, 0.8), step(0.8, rnd) * position.y); // a few drier tips
           vGrassCol = mix(rc, fc * mix(0.55, 1.0, position.y), sw.r);
         `)
         .replace('#include <begin_vertex>', `
@@ -120,7 +123,12 @@ export class Grass {
           transformed += vec3(wrapped.x, ground - 0.01, wrapped.y);
         `);
       sh.fragmentShader = 'varying vec3 vGrassCol;\nvarying float vTip;\n' + sh.fragmentShader
-        .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vGrassCol;');
+        .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vGrassCol;')
+        // both sides of a blade are lit as if facing up (the default flips back faces to face down = black)
+        .replace('#include <normal_fragment_begin>', `
+          float faceDirection = 1.0;
+          vec3 normal = normalize(vNormal);
+          vec3 nonPerturbedNormal = normal;`);
     };
     this.mesh = new THREE.Mesh(bladeGeometry(), m);
     this.mesh.frustumCulled = false;
